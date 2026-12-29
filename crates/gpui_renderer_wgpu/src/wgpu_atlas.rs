@@ -263,6 +263,10 @@ impl WgpuAtlas {
     /// Handles device lost by clearing all textures and cached tiles.
     /// The atlas will lazily recreate textures as needed on subsequent frames.
     pub fn handle_device_lost(&self, context: &WgpuContext) {
+        #[cfg(windows)]
+        if let Some(image) = &self.external {
+            image.reset(context.clone());
+        }
         self.state.borrow_mut().clear(|textures| {
             textures.device = context.device.clone();
             textures.queue = context.queue.clone();

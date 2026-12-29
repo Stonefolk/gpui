@@ -160,6 +160,14 @@ impl WindowsWindowInner {
             WM_IME_COMPOSITION => self.handle_ime_composition(handle, lparam),
             WM_SETCURSOR => self.handle_set_cursor(lparam),
             WM_SETTINGCHANGE => self.handle_system_settings_changed(handle, wparam, lparam),
+            WM_INPUT => {
+                crate::windows_pointer::motion(handle, lparam);
+                None
+            }
+            WM_KILLFOCUS => {
+                crate::windows_pointer::release(handle);
+                None
+            }
             WM_INPUTLANGCHANGE => self.handle_input_language_changed(),
             WM_SHOWWINDOW => self.handle_window_visibility_changed(handle, wparam),
             DM_POINTERHITTEST => self.handle_dm_pointer_hit_test(wparam),
@@ -302,6 +310,7 @@ impl WindowsWindowInner {
     }
 
     fn handle_destroy_msg(&self) -> Option<isize> {
+        crate::windows_pointer::release(self.hwnd);
         self.destroyed.set(true);
         self.unregister();
         // SAFETY: WM_DESTROY runs while the HWND is still valid, including when

@@ -1070,6 +1070,11 @@ impl WgpuRenderer {
         self.surface_config.width = clamped_width.max(1);
         self.surface_config.height = clamped_height.max(1);
 
+        #[cfg(windows)]
+        if self.device_lost() {
+            return;
+        }
+
         if let RendererState::Ready { surface, core } = &self.state {
             surface.configure(&core.resources.device, &self.surface_config);
         }

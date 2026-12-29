@@ -24,8 +24,8 @@ windows-manifest = ["dep:embed-resource"]
 # Without a renderer, the Windows platform can only run headless, with windows that show nothing.
 d3d11 = ["dep:gpui_renderer_d3d11"]
 bench-support = ["gpui/bench-support", "headless-renderer", "gpui_renderer_d3d11?/bench-support"]
-test-support = ["gpui/test-support", "headless-renderer", "gpui_renderer_d3d11?/test-support"]
-headless-renderer = ["gpui/headless-renderer", "gpui_renderer_d3d11?/headless-renderer"]
+test-support = ["gpui_renderer_wgpu/test-support", "gpui/test-support", "headless-renderer", "gpui_renderer_d3d11?/test-support"]
+headless-renderer = ["gpui_renderer_wgpu/headless-renderer", "gpui/headless-renderer", "gpui_renderer_d3d11?/headless-renderer"]
 
 [build-dependencies]
 embed-resource = { version = "3.0", optional = true }
@@ -38,6 +38,7 @@ dunce.workspace = true
 futures.workspace = true
 gpui.workspace = true
 gpui_renderer_d3d11 = { workspace = true, optional = true }
+gpui_renderer_wgpu.workspace = true
 gpui_util.workspace = true
 itertools.workspace = true
 log.workspace = true
@@ -61,6 +62,7 @@ windows = { workspace = true, features = [
     "Win32_Media",
     "Win32_Security_Credentials",
     "Win32_Storage_Packaging_Appx",
+    "Win32_System_Console",
     "Win32_System_DataExchange",
     "Win32_System_Diagnostics_Debug",
     "Win32_System_Memory",

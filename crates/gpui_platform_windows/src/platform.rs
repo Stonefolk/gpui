@@ -42,11 +42,12 @@ use crate::dialog::{self, DialogOwner};
 use crate::direct_write::DirectWriteTextSystem;
 use crate::dispatcher::ForegroundQueue;
 use crate::display::WindowsDisplay;
-use crate::graphics::{GraphicsSession, WINDOWING_REQUIRES_D3D11, WindowGraphics};
+#[cfg(feature = "d3d11")]
+use crate::graphics::GraphicsSession;
+use crate::graphics::WindowGraphics;
 use crate::keyboard::WindowsKeyboardLayout;
 use crate::messages::{
-    WM_GPUI_DOCK_MENU_ACTION, WM_GPUI_FORCE_UPDATE_WINDOW, WM_GPUI_GPU_DEVICE_LOST,
-    WM_GPUI_KEYBOARD_LAYOUT_CHANGED, WM_GPUI_REFRESH_CURSOR,
+    WM_GPUI_DOCK_MENU_ACTION, WM_GPUI_KEYBOARD_LAYOUT_CHANGED, WM_GPUI_REFRESH_CURSOR,
     WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD,
 };
 use crate::system_notifications::SystemNotificationState;
@@ -54,7 +55,11 @@ use crate::util::{get_window_long, load_cursor, set_window_long, system_appearan
 use crate::vsync::VSyncProvider;
 use crate::vsync_worker::VsyncWorker;
 use crate::window::{Activation, WindowRegistry, WindowResources, WindowsWindowInner};
-use crate::wrapper::SafeHwnd;
+#[cfg(feature = "d3d11")]
+use crate::{
+    messages::{WM_GPUI_FORCE_UPDATE_WINDOW, WM_GPUI_GPU_DEVICE_LOST},
+    wrapper::SafeHwnd,
+};
 use gpui::*;
 
 pub struct WindowsPlatform {
@@ -74,6 +79,7 @@ pub struct WindowsPlatform {
     handle: HWND,
     suspend_resume_notification: RefCell<Option<HPOWERNOTIFY>>,
     power_saving_notification: RefCell<Option<HPOWERNOTIFY>>,
+    #[cfg(feature = "d3d11")]
     disable_direct_composition: bool,
     has_package_identity: bool,
     app_identity: RefCell<Option<(String, String)>>,
@@ -194,10 +200,6 @@ impl Drop for PowerRequest {
 
 impl WindowsPlatform {
     pub fn new(headless: bool) -> Result<Self> {
-        anyhow::ensure!(
-            headless || cfg!(feature = "d3d11"),
-            WINDOWING_REQUIRES_D3D11
-        );
         Self::create(headless)
     }
 
@@ -283,6 +285,7 @@ impl WindowsPlatform {
         let handle = result?;
         inner.monitor_power_mode(power_subscription);
 
+        #[cfg(feature = "d3d11")]
         let disable_direct_composition = std::env::var("GPUI_DISABLE_DIRECT_COMPOSITION")
             .is_ok_and(|value| value == "true" || value == "1");
         let foreground_executor = inner.foreground.executor().clone();
@@ -313,6 +316,7 @@ impl WindowsPlatform {
             text_system,
             suspend_resume_notification: RefCell::new(None),
             power_saving_notification: RefCell::new(None),
+            #[cfg(feature = "d3d11")]
             disable_direct_composition,
             has_package_identity: has_package_identity(),
             app_identity: RefCell::new(None),
@@ -392,6 +396,14 @@ impl WindowsPlatform {
             .unwrap_or_else(|error| panic!("failed to initialize graphics: {error:#}"));
     }
 
+    #[cfg(not(feature = "d3d11"))]
+    fn attach_gpu(&self) -> Result<()> {
+        *self.inner.state.graphics.borrow_mut() = Some(WindowGraphics::Wgpu(Default::default()));
+        self.begin_vsync_thread(|| Ok(()));
+        Ok(())
+    }
+
+    #[cfg(feature = "d3d11")]
     fn attach_gpu(&self) -> Result<()> {
         let graphics = GraphicsSession::new(self.disable_direct_composition)?;
         let platform_window: SafeHwnd = self.handle.into();

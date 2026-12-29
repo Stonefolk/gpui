@@ -152,7 +152,7 @@ pub fn current_headless_renderer() -> anyhow::Result<Option<Box<dyn gpui::Platfo
         ))),
         target_os = "linux" => Ok(Some(Box::new(gpui_renderer_wgpu::WgpuHeadlessRenderer::new()?))),
         target_os = "windows" => Ok(Some(Box::new(
-            gpui_platform_windows::D3D11HeadlessRenderer::new()?,
+            gpui_platform_windows::WgpuHeadlessRenderer::new()?,
         ))),
         _ => Ok(None),
     }

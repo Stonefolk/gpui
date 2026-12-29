@@ -22,18 +22,30 @@ const SLOT: AtlasTextureId = AtlasTextureId {
 };
 
 pub struct ExternalImage {
+    #[cfg(not(windows))]
     pub context: WgpuContext,
+    #[cfg(windows)]
+    pub context: RefCell<WgpuContext>,
     frame: RefCell<Option<(ImageId, WgpuTextureInfo)>>,
 }
 
 impl ExternalImage {
     pub fn new(context: WgpuContext) -> Rc<Self> {
         let image = Rc::new(Self {
+            #[cfg(not(windows))]
             context,
+            #[cfg(windows)]
+            context: RefCell::new(context),
             frame: RefCell::default(),
         });
         OPENING.set(Rc::downgrade(&image));
         image
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn reset(&self, context: WgpuContext) {
+        self.frame.take();
+        self.context.replace(context);
     }
 
     pub fn take() -> Option<Rc<Self>> {

@@ -1518,16 +1518,26 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn draw(&self, scene: &Scene) -> gpui::DrawOutcome {
-        self.state
+        let presented = self
+            .state
             .renderer
             .borrow_mut()
-            .draw(scene, self.state.background_appearance.get())
+            .draw(
+                self.inner.hwnd,
+                scene,
+                self.state.background_appearance.get(),
+            )
             .log_err();
         // As with the display link on macOS, the window goes idle only after a
         // frame that neither presents nor asks for another. This keeps the
         // presentation GPUI sustains after high-rate input going.
         self.request_vsync_frame();
-        gpui::DrawOutcome::Presented
+        if presented == Some(true) {
+            gpui::DrawOutcome::Presented
+        } else {
+            self.state.force_render_pending.set(true);
+            gpui::DrawOutcome::Deferred
+        }
     }
 
     fn schedule_frame(&self) {
