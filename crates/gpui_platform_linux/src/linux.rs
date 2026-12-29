@@ -9,6 +9,8 @@ mod system_notifications;
 mod text_system;
 #[cfg(feature = "wayland")]
 mod wayland;
+#[cfg(feature = "wayland")]
+pub use wayland::{PointerLock, PointerMotion};
 #[cfg(feature = "x11")]
 mod x11;
 

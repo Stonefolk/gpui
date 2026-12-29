@@ -12,6 +12,8 @@ cfg_select! {
 
         #[cfg(feature = "test-support")]
         pub use linux::visual_test_platform;
+        #[cfg(feature = "wayland")]
+        pub use linux::{PointerLock, PointerMotion};
         pub use linux::{current_platform, linux_platform};
     }
 }

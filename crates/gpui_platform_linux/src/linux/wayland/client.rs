@@ -246,6 +246,8 @@ pub(crate) fn take_wayland_socket_from_environment() -> Option<UnixStream> {
 
 #[derive(Clone)]
 pub(crate) struct Globals {
+    constraints: Option<zwp_pointer_constraints_v1::ZwpPointerConstraintsV1>,
+    relative_pointer: Option<ZwpRelativePointerManagerV1>,
     pub(super) qh: QueueHandle<WaylandClientStatePtr>,
     pub(super) activation: Option<xdg_activation_v1::XdgActivationV1>,
     pub(super) compositor: wl_compositor::WlCompositor,
@@ -284,6 +286,8 @@ impl Globals {
     ) -> anyhow::Result<Self> {
         let dialog_v = XdgWmDialogV1::interface().version;
         Ok(Globals {
+            constraints: globals.bind(&qh, 1..=1, ()).ok(),
+            relative_pointer: globals.bind(&qh, 1..=1, ()).ok(),
             activation: globals.bind(&qh, 1..=1, ()).ok(),
             compositor: globals
                 .bind(
@@ -372,6 +376,7 @@ pub(crate) struct WaylandClientState {
     pub(super) compositor_gpu: Option<CompositorGpuHint>,
     wl_seat: wl_seat::WlSeat, // TODO: Multi seat support
     wl_pointer: Option<wl_pointer::WlPointer>,
+    pointer_locked: bool,
     pinch_gesture: Option<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1>,
     pinch_scale: f32,
     wl_keyboard: Option<wl_keyboard::WlKeyboard>,
@@ -1158,6 +1163,7 @@ impl WaylandConnection {
             compositor_gpu,
             wl_seat: seat,
             wl_pointer: None,
+            pointer_locked: false,
             wl_keyboard: None,
             pinch_gesture: None,
             pinch_scale: 1.0,
@@ -1236,6 +1242,7 @@ impl WaylandConnection {
         // From here on, `Drop` removes whatever was registered if a later step fails.
         let client = Self(state);
         let pointer = WaylandClientStatePtr(Rc::downgrade(&client.0));
+        CONNECTION.set(Some(pointer.clone()));
 
         client.register_source(
             handle.insert_source(frame_ping_source, {
@@ -1783,6 +1790,8 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
         }
     }
 }
+
+include!("pointer_lock.rs");
 
 delegate_noop!(WaylandClientStatePtr: ignore xdg_activation_v1::XdgActivationV1);
 delegate_noop!(WaylandClientStatePtr: ignore xdg_system_bell_v1::XdgSystemBellV1);

@@ -1,4 +1,5 @@
 mod client;
+pub use client::{PointerLock, PointerMotion};
 mod clipboard;
 mod cursor;
 mod display;
