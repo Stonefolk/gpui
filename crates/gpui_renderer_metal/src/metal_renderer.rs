@@ -252,6 +252,23 @@ impl MetalRenderer {
         opaque: bool,
         instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
     ) -> Result<Self> {
+        #[cfg(target_os = "macos")]
+        let (device, command_queue, external) = {
+            let (gpu, _) = gpui_renderer_wgpu::WgpuContext::new_headless()?;
+            // SAFETY: Retain the borrowed queue while the guard is held. The
+            // atlas owns the context for the life of the Metal renderer. We
+            // submit on the same queue and never close or reconfigure it.
+            let queue = unsafe { gpu.queue.as_hal::<gpui_renderer_wgpu::wgpu::hal::api::Metal>() }
+                .context("accessing the stage's Metal command queue")?
+                .as_raw().retain();
+            let shared = queue.device();
+            if device.registryID() != shared.registryID()
+                && let Some(layer) = &layer
+            {
+                layer.setDevice(Some(&shared));
+            }
+            (shared, queue, gpui_renderer_wgpu::ExternalImage::new(gpu))
+        };
         #[cfg(feature = "runtime_shaders")]
         let library = device
             .newLibraryWithSource_options_error(
@@ -361,9 +378,17 @@ impl MetalRenderer {
         let depth_write_state = build_depth_stencil_state(&device, true)?;
         let depth_test_state = build_depth_stencil_state(&device, false)?;
 
+        #[cfg(not(target_os = "macos"))]
         let command_queue = device.newCommandQueue().context("creating command queue")?;
         let supports_shared_storage = cfg!(target_os = "ios") || is_apple_gpu;
-        let sprite_atlas = Rc::new(MetalAtlas::new(device.clone(), supports_shared_storage));
+        let sprite_atlas = MetalAtlas::new(device.clone(), supports_shared_storage);
+        #[cfg(target_os = "macos")]
+        let sprite_atlas = {
+            let mut atlas = sprite_atlas;
+            atlas.external = Some(external);
+            atlas
+        };
+        let sprite_atlas = Rc::new(sprite_atlas);
         let mut cache = ptr::null_mut();
         // SAFETY: The output pointer is writable and both optional attribute dictionaries are absent.
         let status = unsafe {

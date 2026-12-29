@@ -24,6 +24,9 @@ test-support = ["gpui/test-support", "headless-renderer"]
 headless-renderer = ["gpui/headless-renderer"]
 runtime_shaders = []
 
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["headless-renderer"] }
+
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 anyhow.workspace = true
 block2.workspace = true
