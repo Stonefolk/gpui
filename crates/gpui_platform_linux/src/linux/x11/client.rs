@@ -2043,7 +2043,7 @@ impl X11ClientState {
         self.loop_handle
             .insert_source(calloop::timer::Timer::immediate(), {
                 let this = self.this.clone();
-                move |mut instant, (), _| {
+                move |instant, (), _| {
                     let Some(client) = this.get_client() else {
                         return calloop::timer::TimeoutAction::Drop;
                     };
@@ -2065,12 +2065,10 @@ impl X11ClientState {
                     };
                     client.process_x11_events(&xcb_connection).log_err();
 
-                    // Take into account that some frames have been skipped
-                    let now = Instant::now();
-                    while instant < now {
-                        instant += refresh_rate;
-                    }
-                    calloop::timer::TimeoutAction::ToInstant(instant)
+                    // A late present already used the next tick. Resume now, after
+                    // polling input, instead of rounding up to another full interval.
+                    let next = (instant + refresh_rate).max(Instant::now());
+                    calloop::timer::TimeoutAction::ToInstant(next)
                 }
             })
             .expect("Failed to initialize window refresh timer")
