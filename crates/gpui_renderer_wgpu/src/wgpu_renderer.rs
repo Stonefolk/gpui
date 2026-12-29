@@ -294,7 +294,7 @@ impl SurfaceFormats {
                 available
                     .iter()
                     .copied()
-                    .find(|format| !format.has_srgb_suffix())
+                    .find(|format| !format.is_srgb())
             });
         if let Some(format) = non_srgb {
             return Some(Self {
@@ -464,7 +464,7 @@ impl WgpuRenderer {
                     adapter.get_info().name
                 )
             })?;
-        if formats.view.has_srgb_suffix() {
+        if formats.view.is_srgb() {
             warn!(
                 "Surface only supports sRGB formats and can't be drawn through a non-sRGB view; \
                  colors will be too light"
@@ -759,7 +759,6 @@ impl WgpuRendererCore {
             format: wgpu::TextureFormat::Rgba32Uint,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
-            texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let capacity = u64::from(width) * u64::from(height) * INSTANCE_TEXTURE_TEXEL_SIZE;
@@ -1698,7 +1697,6 @@ impl WgpuRendererCore {
                 format: DEPTH_FORMAT,
                 usage,
                 view_formats: &[],
-                texture_binding_view_dimension: None,
             });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.depth_texture = Some(DepthTexture { texture, view });
@@ -2404,7 +2402,6 @@ impl WgpuRendererCore {
                 format: self.target_format,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
-                texture_binding_view_dimension: None,
             });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         OffscreenRenderTarget { texture, view }
@@ -2468,8 +2465,7 @@ impl WgpuRendererCore {
         let submission = self
             .resources
             .queue
-            .submit(std::iter::once(encoder.finish()))
-            .context("readback submission did not start")?;
+            .submit(std::iter::once(encoder.finish()));
         let (sender, receiver) = std::sync::mpsc::channel();
         readback_buffer
             .slice(..)
@@ -2715,8 +2711,7 @@ impl QueryPool {
         }
         encoder.copy_buffer_to_buffer(&resolve_buffer, 0, &readback_buffer, 0, size);
         let submission = queue
-            .submit(std::iter::once(encoder.finish()))
-            .context("GPU frame query submission did not start")?;
+            .submit(std::iter::once(encoder.finish()));
         let (sender, receiver) = std::sync::mpsc::channel();
         readback_buffer
             .slice(..)
