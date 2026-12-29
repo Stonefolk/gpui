@@ -18,9 +18,22 @@ mod vsync;
 mod vsync_worker;
 mod wic;
 mod window;
+mod windows_pointer;
 mod wrapper;
 
+#[cfg(feature = "headless-renderer")]
+pub use gpui_renderer_wgpu::WgpuHeadlessRenderer;
 pub use platform::WindowsPlatform;
+pub use windows_pointer::PointerLock;
+
+pub fn attach_parent_console() {
+    use windows::Win32::System::Console::*;
+    unsafe {
+        if GetStdHandle(STD_OUTPUT_HANDLE).is_err() && GetStdHandle(STD_INPUT_HANDLE).is_err() {
+            let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+}
 
 // `cfg(test)` here doesn't build `gpui_renderer_d3d11`'s headless renderer; only its features do.
 #[cfg(all(feature = "d3d11", feature = "headless-renderer"))]

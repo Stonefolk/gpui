@@ -36,8 +36,17 @@ pub struct DeviceErrorState {
 impl DeviceErrorState {
     fn install(device: &wgpu::Device) -> Arc<Self> {
         let errors = Arc::new(Self::default());
-        device.set_device_lost_callback({
+        errors.monitor_loss(device);
+        device.on_uncaptured_error(Arc::new({
             let errors = Arc::clone(&errors);
+            move |error| errors.record(error.to_string())
+        }));
+        errors
+    }
+
+    fn monitor_loss(self: &Arc<Self>, device: &wgpu::Device) {
+        device.set_device_lost_callback({
+            let errors = Arc::clone(self);
             move |reason, message| {
                 log::error!("wgpu device lost: reason={reason:?}, message={message}");
                 if reason != wgpu::DeviceLostReason::Destroyed {
@@ -45,11 +54,6 @@ impl DeviceErrorState {
                 }
             }
         });
-        device.on_uncaptured_error(Arc::new({
-            let errors = Arc::clone(&errors);
-            move |error| errors.record(error.to_string())
-        }));
-        errors
     }
 
     /// Returns true if the GPU device was lost (e.g., due to driver crash, suspend/resume).
@@ -489,7 +493,11 @@ impl WgpuContext {
     pub fn instance(display: Option<Box<dyn wgpu::wgt::WgpuHasDisplayHandle>>) -> wgpu::Instance {
         Self::instance_with_backends(
             display,
-            wgpu::Backends::VULKAN | wgpu::Backends::GL | wgpu::Backends::METAL,
+            if cfg!(windows) {
+                wgpu::Backends::DX12 | wgpu::Backends::VULKAN
+            } else {
+                wgpu::Backends::VULKAN | wgpu::Backends::GL | wgpu::Backends::METAL
+            },
         )
     }
 
@@ -535,7 +543,7 @@ impl WgpuContext {
     where
         W: raw_window_handle::HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
     {
-        if Self::device_id_filter().is_none() {
+        if !cfg!(windows) && Self::device_id_filter().is_none() {
             let vulkan = Self::instance_with_backends(
                 Some(Box::new(window.clone())),
                 wgpu::Backends::VULKAN,
@@ -874,6 +882,11 @@ impl WgpuContext {
     /// When this returns true, the context should be recreated.
     pub fn device_lost(&self) -> bool {
         self.errors.device_lost()
+    }
+
+    #[cfg(windows)]
+    pub fn monitor_device_loss(&self) {
+        self.errors.monitor_loss(&self.device);
     }
 
     /// The device-wide error state, shared with renderers on this device.
