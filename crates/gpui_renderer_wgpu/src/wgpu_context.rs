@@ -182,7 +182,7 @@ impl WgpuContext {
     }
 
     #[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
-    pub(crate) fn new_headless() -> anyhow::Result<(Self, wgpu::TextureFormat)> {
+    pub fn new_headless() -> anyhow::Result<(Self, wgpu::TextureFormat)> {
         // Creating a device takes tens of milliseconds, and benchmarks create a headless
         // renderer for every window they open, so the process shares one device until it
         // is lost. A static rather than a thread-local: the cached device is never dropped,
@@ -454,9 +454,16 @@ impl WgpuContext {
         } else {
             wgpu::Limits::downlevel_defaults()
         };
-        let required_limits = base_limits
-            .using_resolution(adapter.limits())
-            .using_alignment(adapter.limits());
+        // Bevy uses the same device for clustered lighting and per-pixel transparency.
+        let required_limits = if adapter.get_info().backend == wgpu::Backend::Gl {
+            base_limits
+                .using_resolution(adapter.limits())
+                .using_alignment(adapter.limits())
+        } else {
+            required_features |= adapter.features()
+                & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
+            adapter.limits()
+        };
 
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
@@ -466,7 +473,6 @@ impl WgpuContext {
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
                 trace: wgpu::Trace::Off,
                 experimental_features: wgpu::ExperimentalFeatures::disabled(),
-                default_queue: wgpu::QueueDescriptor::default(),
             })
             .await
             .map_err(|e| anyhow::anyhow!("Failed to create wgpu device: {e}"))?;
@@ -481,7 +487,10 @@ impl WgpuContext {
 
     #[cfg(not(target_family = "wasm"))]
     pub fn instance(display: Option<Box<dyn wgpu::wgt::WgpuHasDisplayHandle>>) -> wgpu::Instance {
-        Self::instance_with_backends(display, wgpu::Backends::VULKAN | wgpu::Backends::GL)
+        Self::instance_with_backends(
+            display,
+            wgpu::Backends::VULKAN | wgpu::Backends::GL | wgpu::Backends::METAL,
+        )
     }
 
     #[cfg(not(target_family = "wasm"))]

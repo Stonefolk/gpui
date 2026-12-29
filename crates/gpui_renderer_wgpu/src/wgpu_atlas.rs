@@ -48,6 +48,7 @@ struct ReclaimPollState {
 }
 
 pub struct WgpuAtlas {
+    external: Option<std::rc::Rc<crate::ExternalImage>>,
     state: RefCell<AtlasState<WgpuAtlasTextures>>,
     glyphs_invalidated: AtlasInvalidationFlag,
 }
@@ -106,17 +107,20 @@ impl WgpuAtlas {
         });
         let glyphs_invalidated = state.glyphs_invalidated_flag();
         WgpuAtlas {
+            external: None,
             state: RefCell::new(state),
             glyphs_invalidated,
         }
     }
 
     pub fn from_context(context: &WgpuContext) -> Self {
-        Self::new(
+        let mut atlas = Self::new(
             context.device.clone(),
             context.queue.clone(),
             context.color_texture_format(),
-        )
+        );
+        atlas.external = Some(crate::ExternalImage::new(context.clone()));
+        atlas
     }
 
     pub fn before_frame(&self) {
@@ -235,6 +239,9 @@ impl WgpuAtlas {
     /// replays a paint from before the image was dropped, so callers must skip
     /// those sprites rather than assume the texture exists.
     pub fn get_texture_info(&self, id: AtlasTextureId) -> Option<WgpuTextureInfo> {
+        if let Some(texture) = self.external.as_ref().and_then(|image| image.texture(id)) {
+            return Some(texture);
+        }
         let state = self.state.borrow();
         let texture = state.backend.storage.get(id)?;
         Some(WgpuTextureInfo {
@@ -291,6 +298,9 @@ impl PlatformAtlas for WgpuAtlas {
         key: AtlasKey,
         build: &mut dyn FnMut() -> Result<Option<(Size<DevicePixels>, Cow<'a, [u8]>)>>,
     ) -> Result<Option<AtlasTile>> {
+        if let Some(tile) = self.external.as_ref().and_then(|image| image.tile(&key)) {
+            return Ok(Some(tile));
+        }
         self.state.borrow_mut().get_or_insert_with(key, build)
     }
 
@@ -475,7 +485,6 @@ impl WgpuAtlasTextures {
             format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
-            texture_binding_view_dimension: None,
         });
 
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -727,7 +736,6 @@ mod tests {
                     memory_hints: wgpu::MemoryHints::MemoryUsage,
                     trace: wgpu::Trace::Off,
                     experimental_features: wgpu::ExperimentalFeatures::disabled(),
-                    default_queue: wgpu::QueueDescriptor::default(),
                 })
                 .await
                 .map_err(|error| anyhow::anyhow!("failed to request device: {error}"))?;
