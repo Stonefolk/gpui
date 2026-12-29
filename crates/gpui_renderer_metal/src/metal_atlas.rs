@@ -44,6 +44,10 @@ impl Drop for MetalAtlasFrameGuard {
 }
 
 pub struct MetalAtlas {
+    #[cfg(target_os = "macos")]
+    pub(crate) external: Option<std::rc::Rc<gpui_renderer_wgpu::ExternalImage>>,
+    #[cfg(target_os = "macos")]
+    external_view: RefCell<Option<(u64, Retained<ProtocolObject<dyn MTLTexture>>)>>,
     state: RefCell<AtlasState<MetalAtlasTextures>>,
     glyphs_invalidated: AtlasInvalidationFlag,
 }
@@ -66,6 +70,10 @@ impl MetalAtlas {
         });
         let glyphs_invalidated = state.glyphs_invalidated_flag();
         MetalAtlas {
+            #[cfg(target_os = "macos")]
+            external: None,
+            #[cfg(target_os = "macos")]
+            external_view: RefCell::default(),
             state: RefCell::new(state),
             glyphs_invalidated,
         }
@@ -98,6 +106,25 @@ impl MetalAtlas {
         &self,
         id: AtlasTextureId,
     ) -> Option<Retained<ProtocolObject<dyn MTLTexture>>> {
+        #[cfg(target_os = "macos")]
+        if let Some(info) = self.external.as_ref().and_then(|image| image.texture(id)) {
+            let mut cached = self.external_view.borrow_mut();
+            if let Some((generation, texture)) = cached.as_ref()
+                && *generation == info.generation
+            {
+                return Some(texture.clone());
+            }
+            // SAFETY: The slot keeps the texture alive. The returned Metal view
+            // retains its parent and is sampled on the same queue after Bevy.
+            // Neither the texture nor the wgpu view is destroyed or mutated here.
+            let source = unsafe {
+                info.view.texture().as_hal::<gpui_renderer_wgpu::wgpu::hal::api::Metal>()
+            }?;
+            let texture = source.raw_handle()
+                .newTextureViewWithPixelFormat(MTLPixelFormat::RGBA8Unorm)?;
+            *cached = Some((info.generation, texture.clone()));
+            return Some(texture);
+        }
         Some(
             self.state
                 .borrow()
@@ -146,6 +173,10 @@ impl PlatformAtlas for MetalAtlas {
         key: AtlasKey,
         build: &mut dyn FnMut() -> Result<Option<(Size<DevicePixels>, Cow<'a, [u8]>)>>,
     ) -> Result<Option<AtlasTile>> {
+        #[cfg(target_os = "macos")]
+        if let Some(tile) = self.external.as_ref().and_then(|image| image.tile(&key)) {
+            return Ok(Some(tile));
+        }
         self.state.borrow_mut().get_or_insert_with(key, build)
     }
 
