@@ -93,7 +93,7 @@ use anyhow::Result;
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "illumos"))]
 use anyhow::bail;
 use futures::channel::oneshot;
-use gpui_scheduler::{Instant, Runnable, RunnableMeta};
+use gpui_scheduler::{Instant, ParkGuard, Runnable, RunnableMeta};
 use gpui_util::collections::FxHashMap;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use schemars::JsonSchema;
@@ -158,7 +158,6 @@ impl WindowVisibility {
 /// A change to the connected displays, reported through
 /// [`App::observe_displays`](crate::App::observe_displays).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum DisplayEvent {
     /// A display was connected.
     Added(DisplayId),
@@ -1341,7 +1340,6 @@ pub enum TextInputStateChange {
 }
 
 /// The result of [`PlatformWindow::draw`].
-#[non_exhaustive]
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
 pub enum DrawOutcome {
     /// The scene was submitted for presentation.
@@ -1762,9 +1760,6 @@ fn run_blocking(runnable: RunnableVariant) {
 }
 
 #[doc(hidden)]
-pub type TimerResolutionGuard = gpui_util::Deferred<Box<dyn FnOnce() + Send>>;
-
-#[doc(hidden)]
 pub enum TasksIncluded {
     OnlyCompleted,
     CompletedAndRunning,
@@ -1784,17 +1779,7 @@ pub trait PlatformDispatcher: Send + Sync {
         }
     }
 
-    fn dispatch_on_main_thread(&self, runnable: RunnableVariant, priority: Priority);
     fn dispatch_after(&self, duration: Duration, runnable: RunnableVariant);
-
-    fn dispatch_on_main_thread_when_idle(
-        &self,
-        runnable: RunnableVariant,
-        timeout: Option<Duration>,
-    ) {
-        let _ = timeout;
-        self.dispatch_on_main_thread(runnable, Priority::Low);
-    }
 
     fn idle_time_remaining(&self) -> Option<Duration> {
         None
@@ -1813,8 +1798,8 @@ pub trait PlatformDispatcher: Send + Sync {
         Instant::now()
     }
 
-    fn increase_timer_resolution(&self) -> TimerResolutionGuard {
-        gpui_util::defer(Box::new(|| {}))
+    fn increase_timer_resolution(&self) -> Option<ParkGuard> {
+        None
     }
 }
 
